@@ -1,0 +1,15 @@
+model,defense,samples,labeled_samples,clean_accuracy,purified_clean_accuracy,accuracy_delta_pp,prediction_consistency_rate,mean_psnr_db,mean_ssim,mean_cam_sim,mean_purify_ms
+resnet18,Clean (No Purification),50,50,76.0,76.0,0.0,100.0,inf,1.0,1.0,0.0
+resnet18,"SVD (k=28, RGB)",50,50,76.0,54.0,-22.0,56.0,28.98,0.819,0.946,16.76
+resnet18,"SVD (k=28, Luma Y)",50,50,76.0,54.0,-22.0,56.0,29.03,0.8207,0.949,8.1
+resnet18,2D-FFT Gaussian (r=0.35),50,50,76.0,64.0,-12.0,74.0,28.62,0.8837,0.971,13.78
+resnet18,2D-FFT Butterworth (r=0.35),50,50,76.0,56.0,-20.0,64.0,27.59,0.849,0.96,10.89
+resnet18,2D-FFT Ideal (r=0.35),50,50,76.0,50.0,-26.0,56.0,26.36,0.7754,0.929,9.83
+resnet18,Pipeline FFT->SVD,50,50,76.0,58.0,-18.0,60.0,26.73,0.7876,0.951,20.4
+vit_b_16,Clean (No Purification),50,50,96.0,96.0,0.0,100.0,inf,1.0,1.0,0.0
+vit_b_16,"SVD (k=28, RGB)",50,50,96.0,76.0,-20.0,78.0,28.98,0.819,0.698,11.43
+vit_b_16,"SVD (k=28, Luma Y)",50,50,96.0,74.0,-22.0,76.0,29.03,0.8207,0.703,7.08
+vit_b_16,2D-FFT Gaussian (r=0.35),50,50,96.0,84.0,-12.0,86.0,28.62,0.8837,0.719,10.67
+vit_b_16,2D-FFT Butterworth (r=0.35),50,50,96.0,80.0,-16.0,82.0,27.59,0.849,0.654,10.57
+vit_b_16,2D-FFT Ideal (r=0.35),50,50,96.0,74.0,-22.0,74.0,26.36,0.7754,0.552,9.89
+vit_b_16,Pipeline FFT->SVD,50,50,96.0,78.0,-18.0,78.0,26.73,0.7876,0.582,20.5

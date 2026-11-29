@@ -6,7 +6,7 @@
 
 ## Abstract
 
-`faro-cv` is an open-source computer vision robustness laboratory designed to inspect, quantify, and stress-test adversarial attacks and signal/matrix purification defenses inside a deterministic, reproducible software architecture. Rather than treating preprocessing defenses as black-box heuristics, `faro-cv` implements **100% differentiable PyTorch Truncated SVD** and **2D-FFT radial/band-stop filtering**, couples them with **architecture-aware Grad-CAM attention analysis**, and exposes them to **white-box adaptive attacks (Exact End-to-End Autograd and BPDA)** under a formally specified **transactional Finite State Machine (FSM)**. We enforce strict evaluation hygiene by separating **Prediction Consistency Rate** (across all samples), **Conditional Recovery Rate** (strictly conditioned on samples flipped by the attack, reported as `N/A` when zero samples flip), and **Ground-Truth Classification Accuracy** (for human-labeled datasets). Through bit-deterministic calibration ablations (`n=3` synthetic targets, offline `ResNet-18`, `seed=42`), we quantify (i) subspace alignment of exact adaptive SVD attacks, (ii) chrominance bypass in luminance-only SVD, (iii) Gibbs ringing penalties in ideal spectral cutoffs, (iv) global-SVD ghosting under localized EoT patches, and (v) the inverted-U PSNR denoising curve of rank truncation.
+`faro-cv` is an open-source computer vision robustness laboratory designed to inspect, quantify, and stress-test adversarial attacks and signal/matrix purification defenses inside a deterministic, reproducible software architecture. Rather than treating preprocessing defenses as black-box heuristics, `faro-cv` implements **100% differentiable PyTorch Truncated SVD** and **2D-FFT radial/band-stop filtering**, couples them with **architecture-aware Grad-CAM attention analysis**, and exposes them to **white-box adaptive attacks (Exact End-to-End Autograd and BPDA)** under a formally specified **transactional Finite State Machine (FSM)**. We enforce strict evaluation hygiene by separating **Prediction Consistency Rate** (across all samples), **Conditional Recovery Rate** (strictly conditioned on samples flipped by the attack, reported as `N/A` when zero samples flip), and **Ground-Truth Classification Accuracy** (for human-labeled datasets). We present both (a) bit-deterministic offline calibration ablations (`n=3` synthetic targets, offline `ResNet-18`, `seed=42`) and (b) a **pretrained cross-architecture evaluation (`ResNet-18` vs. `ViT-B/16`) on 50 real photographs from an Imagenette validation split, five per class across ten ImageNet classes**, quantifying the clean-image purification tax (`-12` to `-26 pp`), matched same-model/same-defense drops under white-box adaptive attacks (e.g., `ViT-B/16` + `2D-FFT Ideal` dropping from `13/50` to `0/50` under `BPDA`, and `ResNet-18` + `SVD (k=28, RGB)` from `4/50` to `1/50` under `Adaptive Exact SVD`), SVD rank trade-offs (`ViT-B/16` PSNR rising from `25.50` to `33.45 dB` as $k$ moves `16 → 128` while PGD-10 top-1 accuracy drops from `14/50` to `1/50`), and localized patch ghosting via a synchronized Grad-CAM failure-case gallery.
 
 ---
 
@@ -80,7 +80,7 @@ Because $H(\rho) \ge 0$ is strictly real, multiplying $F(u,v) \cdot H(\rho)$ att
 
 ## 4. Calibration Suite Results (`n=3`, Offline `ResNet-18`, `seed=42`)
 
-> **Scope & Reproducibility Notice**: The tables below are produced deterministically by `make benchmark` on the **3 built-in synthetic 224×224 calibration targets** (`beacon_target`, `harmonic_grid`, `chromatic_spheres`) using **untrained, deterministically seeded (`seed=42`) `ResNet-18` weights** (full CSV in [benchmark_results.csv](../experiments/results/benchmark_results.csv)). This calibration benchmark validates pipeline determinism, signal/matrix fidelity (PSNR, SSIM, HF spectral attenuation, SVD subspace alignment), and white-box gradient flow; it is **not** a substitute for pretrained accuracy evaluation on real labeled photographs. To run on real human-labeled photos with ImageNet pretrained weights, execute:
+> **Scope & Reproducibility Notice**: The tables below are produced deterministically by `make benchmark` on the **3 built-in synthetic 224×224 calibration targets** (`beacon_target`, `harmonic_grid`, `chromatic_spheres`) using **untrained, deterministically seeded (`seed=42`) `ResNet-18` weights** (full CSV in [benchmark_results.csv](../experiments/results/benchmark_results.csv)). This calibration benchmark validates pipeline determinism, signal/matrix fidelity (PSNR, SSIM, HF spectral attenuation, and adaptive SVD fidelity drop), and white-box gradient flow; it is **not** a substitute for pretrained accuracy evaluation on real labeled photographs. To run on real human-labeled photos with ImageNet pretrained weights, execute:
 > ```bash
 > .venv/bin/python experiments/benchmark.py --model resnet18 --pretrained --image-dir <dir> --labels-csv <labels.csv>
 > ```
@@ -119,22 +119,76 @@ Because $H(\rho) \ge 0$ is strictly real, multiplying $F(u,v) \cdot H(\rho)$ att
 
 ---
 
-## 5. Key Scientific Findings, Failure Modes & Limitations
+## 5. Pretrained Real-Image Evaluation (`ImageNette val50`, `n=50`, `ResNet-18` vs. `ViT-B/16`)
 
-1. **Adaptive Subspace Alignment Under Exact White-Box SVD Attacks**:
-   Against oblivious PGD-10 (`n=3` synthetic targets), `SVD (k=28, RGB)` achieves **`33.10 dB` PSNR / `0.8281` SSIM** and removes roughly half of high-frequency energy (`1.50% → 0.76%`). When PGD-10 differentiates directly through the stabilized SVD operator (`Adaptive Exact`), reconstruction fidelity degrades sharply to **`29.75 dB` PSNR / `0.6724` SSIM** and `76%` of high-frequency perturbation survives (`1.44% → 1.10%`). This directly illustrates why deterministic preprocessing must be evaluated under adaptive white-box threat models (Athalye et al., 2018) rather than treated as a standalone certified defense.
-2. **Chrominance Bypass in Luminance-Only SVD**:
-   Restricting SVD to BT.601 luminance ($Y$) cuts latency nearly in half (`4.76 ms` vs. `9.22 ms`), yet incurs a **`-3.46 dB` PSNR / `-0.170` SSIM penalty** on PGD-10 (`29.64 dB` / `0.6581` vs. `33.10 dB` / `0.8281`) while leaving `85%` of high-frequency power intact (`1.50% → 1.28%`), because RGB adversarial perturbations pass untouched through the unprojected $C_b / C_r$ channels.
-3. **Inverted-U Denoising Curve on Synthetic Calibration Targets ($k \in [16, 28]$)**:
-   On the $n=3$ calibration suite under PGD-10 ($L_\infty = 12/255$), PSNR peaks at **$k=16$ (`33.13 dB`)** and **$k=28$ (`33.10 dB`)**, dropping to `30.03 dB` at $k=8$ (structural under-fitting) and `29.67 dB` at $k=128$ (adversarial tail leakage; SSIM declines monotonically from `0.9019 → 0.6316`). Optimal $k$ is image-complexity dependent and should be re-calibrated per real-world domain rather than generalized directly from $n=3$ synthetic scenes.
-4. **Global SVD vs. Localized Adversarial Patches (Ghosting Failure Mode)**:
-   Against localized 48×48px EoT patches ($L_2 = 36.44$), `2D-FFT Gaussian` outperforms global `SVD (k=28, RGB)` by **`+2.83 dB` PSNR (`23.88` vs. `21.05 dB`)** and **`+0.036` SSIM (`0.9227` vs. `0.8863`)**, cutting HF power `4.56% → 0.23%` (vs. `3.60%` for SVD). Global SVD spreads localized high-energy patches across full row/column singular vectors, creating visible horizontal/vertical ghosting streaks—motivating **block-wise local SVD** or **Robust PCA ($X = L + S$)** as future work.
-5. **Gibbs Ringing Penalty in Ideal 2D-FFT Filtering**:
-   Although `2D-FFT Ideal` zeroes out-of-band spectral energy (`1.50% → 0.00%`), its sharp radial discontinuity lowers SSIM (`0.8871`) relative to smooth `Butterworth` (`0.9250`) and `Gaussian` (`0.9180`) kernels—an artifact directly inspectable at single-pixel precision in the synchronized 11×11 Pixel Loupe.
+To evaluate downstream classification accuracy, clean-image degradation, and white-box adaptive behavior on natural photographs, we run `make benchmark-real` (`experiments/prepare_imagenette_subset.py` + `experiments/real_benchmark.py`, `seed=42`) across **50 real photographs from an Imagenette validation split, five per class across ten ImageNet classes** (sourced from `leandrodevai/imagenette-320px-resplit`, `320px / validation`; per-file SHA-256 provenance recorded in [imagenette_val50_manifest.csv](../experiments/results/imagenette_val50_manifest.csv)). Full tables are archived in [imagenette_real_summary.md](../experiments/results/imagenette_real_summary.md) and the accompanying CSVs.
+
+### 5.1 Clean-Image Purification Tax (No Attack, `n=50`)
+
+| Defense | `ResNet-18` Acc (Clean `76.0%`) | `ViT-B/16` Acc (Clean `96.0%`) | Mean PSNR (dB) | Mean SSIM | `ResNet-18` / `ViT-B/16` CAM Sim |
+|---|---:|---:|---:|---:|---:|
+| `2D-FFT Gaussian (r=0.35)` | **64.0%** (`-12.0 pp`) | **84.0%** (`-12.0 pp`) | 28.62 | **0.8837** | **0.971** / **0.719** |
+| `2D-FFT Butterworth (r=0.35)` | 56.0% (`-20.0 pp`) | 80.0% (`-16.0 pp`) | 27.59 | 0.8490 | 0.960 / 0.654 |
+| `Pipeline FFT → SVD` | 58.0% (`-18.0 pp`) | 78.0% (`-18.0 pp`) | 26.73 | 0.7876 | 0.951 / 0.582 |
+| `SVD (k=28, RGB)` | 54.0% (`-22.0 pp`) | 76.0% (`-20.0 pp`) | **28.98** | 0.8190 | 0.946 / 0.698 |
+| `SVD (k=28, Luma Y)` | 54.0% (`-22.0 pp`) | 74.0% (`-22.0 pp`) | **29.03** | 0.8207 | 0.949 / 0.703 |
+| `2D-FFT Ideal (r=0.35)` | 50.0% (`-26.0 pp`) | 74.0% (`-22.0 pp`) | 26.36 | 0.7754 | 0.929 / 0.552 |
+
+### 5.2 Oblivious vs. White-Box Adaptive Collapse ($L_\infty = 8/255$ & 48×48px EoT Patch, `n=50`)
+
+| Attack | Threat Model | Defense | `ResNet-18` Adv → Pur Acc (Cond. Rec) | `ViT-B/16` Adv → Pur Acc (Cond. Rec) |
+|---|---|---|---|---|
+| FGSM (`8/255`) | Oblivious | `Pipeline FFT → SVD` | `4.0% → 22.0%` (`20.0%`, 10/50) | `34.0% → 42.0%` (`18.2%`, 6/33) |
+| PGD-10 (`8/255`) | Oblivious | `SVD (k=28, RGB)` | `2.0% → 8.0%` (`8.0%`, 4/50) | `2.0% → 14.0%` (`12.2%`, 6/49) |
+| PGD-10 (`8/255`) | Oblivious | `2D-FFT Ideal (r=0.35)` | `2.0% → 18.0%` (`16.0%`, 8/50) | `2.0% → 26.0%` (`24.5%`, 12/49) |
+| PGD-10 (`8/255`) | Oblivious | `Pipeline FFT → SVD` | `2.0% → 30.0%` (`26.0%`, 13/50) | `2.0% → 24.0%` (`22.4%`, 11/49) |
+| PGD-10 (`8/255`) | **Adaptive Exact (SVD)** | `SVD (k=28, RGB)` | `22.0% → 2.0%` (**`0.0%`**, 0/38) | `26.0% → 0.0%` (**`0.0%`**, 0/37) |
+| PGD-10 (`8/255`) | **Adaptive Exact (FFT Gauss)** | `2D-FFT Gaussian (r=0.35)` | `2.0% → 2.0%` (**`0.0%`**, 0/50) | `2.0% → 2.0%` (**`0.0%`**, 0/49) |
+| PGD-10 (`8/255`) | **BPDA (FFT Ideal)** | `2D-FFT Ideal (r=0.35)` | `20.0% → 0.0%` (**`0.0%`**, 0/43) | `14.0% → 0.0%` (**`0.0%`**, 0/43) |
+| Patch+EoT (`48px, 4×`) | Oblivious | `SVD (k=28, RGB)` | `6.0% → 8.0%` (`4.0%`, 2/50) | `24.0% → 28.0%` (`10.5%`, 4/38) |
+| Patch+EoT (`48px, 4×`) | Oblivious | `2D-FFT Gaussian (r=0.35)` | `6.0% → 18.0%` (`14.0%`, 7/50) | **`24.0% → 60.0%`** (**`47.4%`**, 18/38) |
+| Patch+EoT (`48px, 4×`) | **Adaptive Exact (SVD)** | `SVD (k=28, RGB)` | `46.0% → 0.0%` (**`0.0%`**, 0/28) | `90.0% → 0.0%` (**`0.0%`**, 0/3) |
+
+### 5.3 SVD Rank ($k$) Accuracy–Fidelity Trade-Off on Real Photos (Oblivious PGD-10 `8/255`, `n=50`)
+
+| Rank $k$ | `ResNet-18` Clean+SVD / PGD+SVD Acc | `ResNet-18` PSNR / SSIM | `ViT-B/16` Clean+SVD / PGD+SVD Acc | `ViT-B/16` PSNR / SSIM |
+|---:|---|---|---|---|
+| 8 | `6.0% (3/50)` / `4.0% (2/50)` | `22.75 dB` / `0.6220` | `32.0% (16/50)` / `18.0% (9/50)` | `22.71 dB` / `0.6181` |
+| **16** | `22.0% (11/50)` / **`12.0% (6/50)`** | `25.59 dB` / `0.7137` | `56.0% (28/50)` / **`28.0% (14/50)`** | `25.50 dB` / `0.7080` |
+| 28 | `54.0% (27/50)` / `8.0% (4/50)` | `28.27 dB` / `0.7913` | `76.0% (38/50)` / `14.0% (7/50)` | `28.09 dB` / `0.7845` |
+| 48 | `70.0% (35/50)` / `2.0% (1/50)` | `30.92 dB` / `0.8517` | `92.0% (46/50)` / `4.0% (2/50)` | `30.62 dB` / `0.8454` |
+| 80 | `70.0% (35/50)` / `2.0% (1/50)` | `32.88 dB` / `0.8840` | `96.0% (48/50)` / `2.0% (1/50)` | `32.58 dB` / `0.8807` |
+| 128 | **`76.0% (38/50)`** / `2.0% (1/50)` | **`33.62 dB` / `0.8899`** | **`96.0% (48/50)`** / `2.0% (1/50)` | **`33.45 dB` / `0.8905`** |
+
+### 5.4 Visual Failure-Case Gallery (`docs/assets/failure-case-gallery.png`)
+
+![Real-image adversarial recovery and failure-case gallery](assets/failure-case-gallery.png)
+
+*Grad-CAM target class: each view (clean, adversarial, and purified) computes Grad-CAM with respect to its own top-1 predicted class. Cases 2 and 4 use the same source photograph to compare ResNet-18 and ViT-B/16 (`seed=42`).*
+
+- **Case 1 (`n03445777_hf0006_01`)** · `ResNet-18` · GT `golf ball` (`100.0%`) → Oblivious PGD-10 (`marmot`, `100.0%`, `CAM cos 0.543`) → `2D-FFT Gaussian (r=0.35)`: **`golf ball` (`25.6%`, recovered)** · `PSNR 32.43 dB`, `SSIM 0.904`, `CAM cos 0.997`.
+- **Case 2 (`n01440764_hf0016_01`)** · `ResNet-18` · GT `tench` (`99.5%`) → Adaptive Exact SVD PGD-10 (`coho`, `93.1%`, `CAM cos 0.986`) → `SVD (k=28, RGB)`: **`coho` (`100.0%`, misclassified)** · `PSNR 24.62 dB`, `SSIM 0.653`, **`CAM cos 0.954`** (spatial heatmap closely matches the clean map while classification remains wrong).
+- **Case 3 (`n01440764_hf0007_00`)** · `ResNet-18` · GT `tench` (`92.2%`) → Oblivious Patch+EoT (`groom`, `99.8%`, `CAM cos 0.932`) → `SVD (k=28, RGB)`: **`groom` (`75.3%`, misclassified)** · `PSNR 19.06 dB`, `SSIM 0.569`, `CAM cos 0.934` (visible horizontal/vertical rank-truncation streaks radiate from the 48×48px patch while misclassification persists).
+- **Case 4 (`n01440764_hf0016_01`)** · `ViT-B/16` · GT `tench` (`85.4%`) → Adaptive Exact SVD PGD-10 (`reel`, `36.5%`, `CAM cos 0.151`) → `SVD (k=28, RGB)`: **`gar` (`52.9%`, misclassified)** · `PSNR 24.63 dB`, `SSIM 0.651`, `CAM cos 0.820` (top-1 classification remains wrong even as saliency overlap increases from `0.151` to `0.820`).
 
 ---
 
-## 6. Systems Engineering & Apple Silicon (MPS) Telemetry
+## 6. Key Scientific Findings, Failure Modes & Limitations
+
+1. **Matched Adaptive Evaluation (Same-Model, Same-Defense Comparisons)**:
+   Evaluating identical `(model, defense)` pairs under PGD-10 ($L_\infty = 8/255$) on these 50 validation-split photographs shows a consistent drop from oblivious to white-box adaptive attacks: `ViT-B/16` + `2D-FFT Ideal (r=0.35)` post-purification top-1 accuracy drops from **`13/50 (26.0%)` to `0/50 (0.0%)`** under `BPDA`, `ViT-B/16` + `SVD (k=28, RGB)` drops from **`7/50 (14.0%)` to `0/50 (0.0%)`** under `Adaptive Exact (SVD)`, `ResNet-18` + `2D-FFT Ideal (r=0.35)` drops from **`9/50 (18.0%)` to `0/50 (0.0%)`** under `BPDA`, and `ResNet-18` + `SVD (k=28, RGB)` drops from **`4/50 (8.0%)` to `1/50 (2.0%)`** under `Adaptive Exact (SVD)` (`0%` conditional recovery across all matched adaptive pairs). On `Adaptive Exact (SVD)` inputs, applying `SVD (k=28, RGB)` lowers top-1 accuracy relative to the unpurified adaptive input (`22.0% → 2.0%` on `ResNet-18`, `26.0% → 0.0%` on `ViT-B/16`, and `90.0% → 0.0%` on `ViT-B/16` Patch+EoT), consistent with optimizing the attack directly through the composite operator $f(g(x))$. Under this evaluation setup, oblivious-only testing overestimates defense performance, consistent with Athalye et al. (ICML 2018).
+2. **Whole-Image Fidelity (PSNR/SSIM) vs. Downstream Classification Accuracy Across SVD Rank $k$**:
+   Across the six tested ranks (`k ∈ {8, 16, 28, 48, 80, 128}`), both backbones achieve their highest oblivious PGD-10 (`8/255`) post-purification top-1 accuracy at **`k=16`** (`ResNet-18`: `6/50 (12.0%)`, dropping to `1/50 (2.0%)` at `k=48, 80, 128`; `ViT-B/16`: `14/50 (28.0%)`, dropping to `2/50 (4.0%)` at `k=48` and `1/50 (2.0%)` at `k=80, 128`). On `ViT-B/16`, increasing rank from `k=16` to `k=128` raises mean PSNR from **`25.50 dB` to `33.45 dB`** (SSIM `0.7080 → 0.8905`; clean SVD accuracy `56.0% → 96.0%`), while post-purification correct count under this oblivious PGD-10 setup drops from **`14/50` to `1/50`**. Selecting a rank purely by whole-image PSNR therefore obscures downstream robustness degradation in this benchmark.
+3. **Clean-Image Purification Tax**:
+   With zero attack present, `2D-FFT Gaussian (r=0.35)` costs `-12.0 pp` clean accuracy on both backbones (`ResNet-18`: `76.0% → 64.0%`; `ViT-B/16`: `96.0% → 84.0%`), while `SVD (k=28, RGB)` costs `-20.0` to `-22.0 pp` and hard `2D-FFT Ideal (r=0.35)` costs `-22.0` to `-26.0 pp` alongside the lowest clean-image fidelity (`26.36 dB` PSNR, `0.7754` SSIM) — a plausible, though not isolated, consequence of hard-cutoff spectral attenuation and Gibbs ringing.
+4. **Global SVD Ghosting vs. 2D-FFT Against Localized Adversarial Patches**:
+   Both synthetic calibration (`+2.83 dB` PSNR for `2D-FFT Gaussian`) and real-photo evaluation (`ViT-B/16` oblivious `Patch+EoT`: **`30/50 (60.0%)` post-purification top-1 accuracy** and **`18/38 (47.4%)` conditional recovery** for `2D-FFT Gaussian (r=0.35)`, vs. **`14/50 (28.0%)` accuracy** and **`4/38 (10.5%)` conditional recovery** for global `SVD (k=28, RGB)`) show that global low-rank SVD smears localized high-energy patches across full row/column singular vectors (visible directly in Gallery Case 3)—motivating **block-wise local SVD** or **Robust PCA ($X = L + S$)** as future work.
+5. **Chrominance Bypass & Calibration Bounds**:
+   In synthetic calibration ablations, luminance-only SVD cuts latency nearly in half yet incurs `-3.46 dB` PSNR (`29.64` vs. `33.10 dB`) as RGB perturbations bypass $C_b / C_r$; on the 50 validation-split photographs across 10 classes, binomial proportions carry standard error up to $\approx \pm 7\%$, and photo membership is verified via SHA-256 manifest rather than exhaustive deduplication against upstream pretraining corpora—so results should be read as a controlled cross-architecture diagnostic rather than a full 50,000-image ImageNet-val certification.
+
+---
+
+## 7. Systems Engineering & Apple Silicon (MPS) Telemetry
 
 To support modern macOS workstations without fragile backend crashes, `faro_cv.core.device.probe_device_capabilities()` executes 16×16 micro-probes at startup for `model_op`, `svd_op`, and `fft_op`. Vision backbones and gradient loops run natively on Apple Silicon `mps` when available, while any complex-valued `fft2` or `svd` operator unsupported by the installed PyTorch MPS backend transparently routes to CPU while preserving the PyTorch Autograd graph and reporting per-operator device placement and millisecond latency in the top instrument bar.
 

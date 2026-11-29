@@ -9,7 +9,7 @@ description = "Interactive adversarial attack, SVD/2D-FFT signal purification, a
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.14"
-authors = [{ name = "Faro-CV Maintainers" }]
+authors = [{ name = "Chuyi Lei" }]
 keywords = [
     "adversarial-robustness",
     "computer-vision",
@@ -59,9 +59,9 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/your-username/faro-cv"
-Repository = "https://github.com/your-username/faro-cv"
-Issues = "https://github.com/your-username/faro-cv/issues"
+Homepage = "https://github.com/cgsaxto/faro-cv"
+Repository = "https://github.com/cgsaxto/faro-cv"
+Issues = "https://github.com/cgsaxto/faro-cv/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/faro_cv"]

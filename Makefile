@@ -1,4 +1,4 @@
-.PHONY: help setup setup-all lint format typecheck test check fsm-diagram detail-study benchmark benchmark-pretrained dev-api dev-web clean
+.PHONY: help setup setup-all lint format typecheck test check fsm-diagram detail-study benchmark benchmark-pretrained prepare-imagenette benchmark-real dev-api dev-web clean
 
 PYTHON ?= /opt/homebrew/bin/python3.11
 VENV := .venv
@@ -17,6 +17,8 @@ help:
 	@echo "  make detail-study         Run controlled SVD vs. 2D-FFT denoising/detail study"
 	@echo "  make benchmark            Run deterministic offline adversarial ablation benchmark"
 	@echo "  make benchmark-pretrained Run full ImageNet-pretrained ablation benchmark"
+	@echo "  make prepare-imagenette   Fetch & verify ImageNette val50 against published SHA-256 manifest"
+	@echo "  make benchmark-real       Run pretrained ResNet-18 & ViT-B/16 real-image benchmark + gallery"
 	@echo "  make dev-api              Start FastAPI + WebSocket workbench backend on :8000"
 	@echo "  make dev-web              Start Next.js zero-scroll workbench frontend on :3000"
 	@echo "  make clean                Remove local build and tool caches"
@@ -59,6 +61,12 @@ benchmark:
 
 benchmark-pretrained:
 	$(BIN)/python experiments/benchmark.py --model resnet18 --pretrained --output-dir experiments/results
+
+prepare-imagenette:
+	$(BIN)/python experiments/prepare_imagenette_subset.py --per-class 5
+
+benchmark-real: prepare-imagenette
+	$(BIN)/python experiments/real_benchmark.py --models resnet18 vit_b_16 --image-dir data/imagenette_val50/images --labels-csv data/imagenette_val50/labels.csv --output-dir experiments/results --gallery-path docs/assets/failure-case-gallery.png
 
 dev-api:
 	$(BIN)/uvicorn faro_cv.api.app:app --reload --host 127.0.0.1 --port 8000
